@@ -24,7 +24,8 @@ Claude Desktop ──stdio──► job-hunter-mcp ──POST /api/integrations/
 | Field | Notes |
 |---|---|
 | `title` | Required |
-| `companyName`, `description`, `location`, `workModel`, `url`, `salaryMin`, `salaryMax`, `currency` | Optional; the tool description tells Claude to omit anything it does not actually know |
+| `companyName`, `description`, `workModel`, `url`, `salaryMin`, `salaryMax`, `currency` | Optional; the tool description tells Claude to omit anything it does not actually know |
+| `country`, `city` | Optional and independent (either, both or neither): the job's country (e.g. `Germany`) and city (e.g. `Berlin`, without the country). They replace the former single `location` (removed in 1.6.0); there is no region field |
 | `fitScore` | Optional integer 0–100 — an evaluation Claude has already made against the user's CV |
 | `matchingSkills`, `missingSkills`, `concerns` | Optional lists; only together with `fitScore` (`missingSkills` is shown as "Gaps") |
 | `evaluationModel` | Optional model name; only together with `fitScore` |
