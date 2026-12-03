@@ -8,7 +8,8 @@ export interface AddJobInput {
   title: string
   companyName?: string | undefined
   description?: string | undefined
-  location?: string | undefined
+  country?: string | undefined
+  city?: string | undefined
   workModel?: string | undefined
   url?: string | undefined
   salaryMin?: number | undefined
@@ -33,12 +34,12 @@ export const TIMEOUT_MS = 15_000
 
 function pickFields(input: AddJobInput): AddJobInput {
   const {
-    title, companyName, description, location, workModel, url, salaryMin, salaryMax, currency,
+    title, companyName, description, country, city, workModel, url, salaryMin, salaryMax, currency,
     fitScore, matchingSkills, missingSkills, concerns, evaluationModel,
   } = input
   return Object.fromEntries(
     Object.entries({
-      title, companyName, description, location, workModel, url, salaryMin, salaryMax, currency,
+      title, companyName, description, country, city, workModel, url, salaryMin, salaryMax, currency,
       fitScore, matchingSkills, missingSkills, concerns, evaluationModel,
     }).filter(([, value]) => value !== undefined),
   ) as unknown as AddJobInput

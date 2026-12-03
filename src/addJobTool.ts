@@ -24,7 +24,14 @@ export const addJobInputSchema = z.object({
     .string()
     .optional()
     .describe('Job description / requirements text as found in the posting. Omit if not available; do not summarise from memory.'),
-  location: z.string().optional().describe('Job location as stated, e.g. "Tel Aviv" or "Berlin, Germany". Omit if unknown.'),
+  country: z
+    .string()
+    .optional()
+    .describe('Country of the job as stated or clearly implied by the posting, e.g. "Germany" or "Israel". Omit if unknown; never guess.'),
+  city: z
+    .string()
+    .optional()
+    .describe('City of the job as stated in the posting, e.g. "Berlin" or "Tel Aviv". City only, without the country. Omit if unknown; never guess.'),
   workModel: z
     .string()
     .optional()

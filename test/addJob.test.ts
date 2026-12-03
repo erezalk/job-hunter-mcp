@@ -23,7 +23,8 @@ describe('add_job request mapping', () => {
       {
         title: 'Dev',
         companyName: 'Acme',
-        location: undefined,
+        country: undefined,
+        city: undefined,
         salaryMin: 100,
         // A caller smuggling extra fields must not get them forwarded.
         ...({ userId: 7, email: 'a@b.c' } as object),
@@ -36,6 +37,34 @@ describe('add_job request mapping', () => {
     expect(init?.method).toBe('POST')
     expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer jh_SECRET_TOKEN_VALUE')
     expect(JSON.parse(init?.body as string)).toEqual({ title: 'Dev', companyName: 'Acme', salaryMin: 100 })
+  })
+})
+
+describe('add_job country and city', () => {
+  it('forwards country and city as two separate fields', async () => {
+    const fetchMock = respond(201, { created: true, title: 'Dev', companyName: 'Acme', statusLabel: 'New' })
+    await addJob(config, { title: 'Dev', country: 'Germany', city: 'Berlin' }, fetchMock)
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev', country: 'Germany', city: 'Berlin' })
+  })
+
+  it('sends either one alone, and neither when both are unknown', async () => {
+    const countryOnly = respond(201, { created: true, title: 'Dev', statusLabel: 'New' })
+    await addJob(config, { title: 'Dev', country: 'Israel', city: undefined }, countryOnly)
+    expect(JSON.parse(countryOnly.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev', country: 'Israel' })
+
+    const cityOnly = respond(201, { created: true, title: 'Dev', statusLabel: 'New' })
+    await addJob(config, { title: 'Dev', city: 'Tel Aviv' }, cityOnly)
+    expect(JSON.parse(cityOnly.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev', city: 'Tel Aviv' })
+
+    const neither = respond(201, { created: true, title: 'Dev', statusLabel: 'New' })
+    await addJob(config, { title: 'Dev' }, neither)
+    expect(JSON.parse(neither.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev' })
+  })
+
+  it('never forwards the removed location field', async () => {
+    const fetchMock = respond(201, { created: true, title: 'Dev', statusLabel: 'New' })
+    await addJob(config, { title: 'Dev', city: 'Berlin', ...({ location: 'Berlin, Germany' } as object) }, fetchMock)
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev', city: 'Berlin' })
   })
 })
 

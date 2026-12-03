@@ -20,7 +20,7 @@ import {
 import { CV_PDF_MIME_TYPE } from './cvClient.js'
 import { GET_SEARCH_PROMPT_DESCRIPTION, GET_SEARCH_PROMPT_TOOL_NAME, runGetSearchPrompt } from './searchPromptTool.js'
 
-export const SERVER_VERSION = '1.5.1'
+export const SERVER_VERSION = '1.6.0'
 
 // Sent to the client at initialization; MCP clients such as Claude and Codex add it to the model's context.
 export const SERVER_INSTRUCTIONS =

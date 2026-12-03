@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "job-hunter",
   "display_name": "Job Hunter",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Let Claude add jobs to your local Job Hunter Board, see which companies and positions you already have, which companies to skip during job searches, read your CV to evaluate job fit, and read your saved job-search instructions.",
   "long_description": "Adds five tools. add_job adds a job position to the Board of the Job Hunter account that owns the integration token, optionally with an already-calculated job-fit evaluation that Job Hunter shows as an External AI match. get_companies is read-only and lists the companies already in that account with the titles of their job positions, so Claude can avoid duplicate jobs. get_excluded_companies is read-only and lists the companies you excluded from job discovery in Job Hunter (Settings > Job Search), so Claude skips them during job searches; it never blocks adding a job. get_cv is read-only and returns the CV you uploaded in Job Hunter (always the latest version) as its file name and complete extracted text, which Claude uses to evaluate job fit; the original PDF is also offered, unmodified, as the MCP resource jobhunter://cv/current.pdf. get_search_prompt is read-only and returns the job-search instructions you saved in Job Hunter (Settings > Job Search > Search Prompt), exactly as written and always the latest version; it only retrieves them, and Claude follows them with the other tools when you ask it to run your saved search. Talks only to your own Job Hunter backend.",
   "author": { "name": "Erez Alkalay" },
@@ -21,7 +21,7 @@
   "tools": [
     {
       "name": "add_job",
-      "description": "Add one job position to your Job Hunter Board (duplicates are detected by Job Hunter). Optionally include an already-calculated job-fit evaluation (fitScore, matchingSkills, missingSkills, concerns, evaluationModel)."
+      "description": "Add one job position to your Job Hunter Board (duplicates are detected by Job Hunter), with optional country and city as separate fields. Optionally include an already-calculated job-fit evaluation (fitScore, matchingSkills, missingSkills, concerns, evaluationModel)."
     },
     {
       "name": "get_companies",

@@ -19,7 +19,7 @@ describe('MCP server', () => {
   })
 
   it('reports the server version', async () => {
-    expect((await connect()).getServerVersion()).toEqual({ name: 'job-hunter', version: '1.5.1' })
+    expect((await connect()).getServerVersion()).toEqual({ name: 'job-hunter', version: '1.6.0' })
   })
 
   it('tells the client get_search_prompt only retrieves the saved instructions', async () => {
@@ -257,13 +257,14 @@ describe('MCP server', () => {
     const schema = addJobTool.inputSchema as { properties: Record<string, unknown>; required?: string[] }
     expect(Object.keys(schema.properties).sort()).toEqual(
       [
-        'companyName', 'concerns', 'currency', 'description', 'evaluationModel', 'fitScore', 'location',
+        'city', 'companyName', 'concerns', 'country', 'currency', 'description', 'evaluationModel', 'fitScore',
         'matchingSkills', 'missingSkills', 'salaryMax', 'salaryMin', 'title', 'url', 'workModel',
       ].sort(),
     )
     // Only the title is required; every evaluation field is optional and Source is not exposed at all.
     expect(schema.required).toEqual(['title'])
-    for (const forbidden of ['userId', 'user', 'username', 'email', 'password', 'owner', 'token', 'source']) {
+    // No single location and no region: only the independent, optional country and city.
+    for (const forbidden of ['userId', 'user', 'username', 'email', 'password', 'owner', 'token', 'source', 'location', 'region']) {
       expect(schema.properties).not.toHaveProperty(forbidden)
     }
   })
@@ -277,6 +278,29 @@ describe('MCP server', () => {
 
     expect(result.content).toEqual([{ type: 'text', text: 'Added: Dev - Acme. Status: New.' }])
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ title: 'Dev', companyName: 'Acme' })
+  })
+
+  it('maps country and city to the backend request and describes them as separate optional fields', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ created: true, title: 'Dev', companyName: 'Acme', statusLabel: 'New' }), { status: 201 }),
+    )
+    const client = await connect(fetchMock)
+    const addJobTool = (await client.listTools()).tools.find((t) => t.name === 'add_job')!
+    const properties = (addJobTool.inputSchema as { properties: Record<string, { type?: string; description?: string }> }).properties
+    expect(properties.country).toMatchObject({ type: 'string' })
+    expect(properties.city).toMatchObject({ type: 'string' })
+    expect(properties.country!.description).toMatch(/Omit if unknown/)
+    expect(properties.city!.description).toMatch(/without the country/)
+
+    const result = await client.callTool({
+      name: 'add_job',
+      arguments: { title: 'Dev', companyName: 'Acme', country: 'Germany', city: 'Berlin' },
+    })
+
+    expect(result.content).toEqual([{ type: 'text', text: 'Added: Dev - Acme. Status: New.' }])
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({
+      title: 'Dev', companyName: 'Acme', country: 'Germany', city: 'Berlin',
+    })
   })
 
   it('maps the optional evaluation fields to the backend request and reports the imported fit', async () => {
