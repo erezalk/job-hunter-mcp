@@ -13,13 +13,157 @@ async function connect(fetchImpl: typeof fetch = fetch) {
 }
 
 describe('MCP server', () => {
-  it('exposes exactly five tools: add_job and the read-only get_companies, get_excluded_companies, get_cv and get_search_prompt', async () => {
+  it('exposes exactly eight tools: add_job, update_job, add_interview_stage and the read-only get_companies, get_excluded_companies, get_cv, get_search_prompt and get_jobs', async () => {
     const { tools } = await (await connect()).listTools()
-    expect(tools.map((t) => t.name)).toEqual(['add_job', 'get_companies', 'get_excluded_companies', 'get_cv', 'get_search_prompt'])
+    expect(tools.map((t) => t.name)).toEqual([
+      'add_job', 'get_companies', 'get_excluded_companies', 'get_cv', 'get_search_prompt', 'get_jobs', 'update_job',
+      'add_interview_stage',
+    ])
+  })
+
+  it('registers add_interview_stage as an add-only tool with id and the stage fields, rejecting anything else before any request', async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    const client = await connect(fetchMock)
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'add_interview_stage')!
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true })
+    const schema = tool.inputSchema as unknown as {
+      properties: { stages: { items: { properties: Record<string, unknown>; required: string[]; additionalProperties: unknown } } }
+      required: string[]
+      additionalProperties: unknown
+    }
+    expect(Object.keys(schema.properties)).toEqual(['id', 'stages'])
+    expect(schema.required).toEqual(['id', 'stages'])
+    expect(schema.additionalProperties).toBe(false)
+    const stage = schema.properties.stages.items
+    expect(Object.keys(stage.properties)).toEqual(['name', 'scheduledAt', 'scheduledEndAt', 'interviewerNames', 'notes', 'outcome'])
+    expect(stage.required).toEqual(['name'])
+    expect(stage.additionalProperties).toBe(false)
+    expect(tool.description).toMatch(/First call get_jobs with the company/)
+    expect(tool.description).toMatch(/existing stages, the ticket status and every other ticket value stay exactly as they are/)
+
+    const ok = { name: 'Technical Interview' }
+    const rejected = [
+      { stages: [ok] }, { id: 0, stages: [ok] }, { id: 1 }, { id: 1, stages: [] }, { id: 1, stages: Array(21).fill(ok) },
+      { id: 1, stages: [ok], status: 'OFFER' }, { id: 1, stages: [{ ...ok, status: 'OFFER' }] }, { id: 1, stages: [{ ...ok, id: 3 }] },
+      { id: 1, stages: [{}] }, { id: 1, stages: [{ name: '  ' }] },
+      // Without an offset, not a real date, or not a date at all.
+      { id: 1, stages: [{ ...ok, scheduledAt: '2027-01-12T10:00:00' }] },
+      { id: 1, stages: [{ ...ok, scheduledAt: '2027-01-12T10:00' }] },
+      { id: 1, stages: [{ ...ok, scheduledAt: '2027-02-30T10:00:00Z' }] },
+      { id: 1, stages: [{ ...ok, scheduledAt: '2027-01-12T25:00Z' }] },
+      { id: 1, stages: [{ ...ok, scheduledAt: 'next Tuesday' }] },
+      { id: 1, stages: [{ ...ok, scheduledAt: '2027-01-12' }] },
+    ]
+    for (const args of rejected) {
+      const result = await client.callTool({ name: 'add_interview_stage', arguments: args })
+      expect(result.isError, JSON.stringify(args)).toBe(true)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('finds a ticket with get_jobs and adds a stage to it through the tools, with no other request', async () => {
+    const ticket = { id: 7, company: 'Acme', title: 'Dev', country: null, city: null, workModel: null, status: 'INTERVIEW_PROCESS' }
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => init?.method === 'POST'
+      ? new Response(JSON.stringify({
+        id: 7, company: 'Acme', title: 'Dev', added: [{ name: 'Onsite', scheduledAt: '2027-01-12T09:00:00Z' }], skipped: [],
+      }), { status: 201 })
+      : new Response(JSON.stringify({ jobs: [ticket], page: 1, pageSize: 50, totalJobs: 1, totalPages: 1 }), { status: 200 }))
+    const client = await connect(fetchMock)
+
+    const listed = await client.callTool({ name: 'get_jobs', arguments: { company: 'Acme', status: 'INTERVIEW_PROCESS' } })
+    const id = JSON.parse((listed.content as { text: string }[])[0]!.text).jobs[0].id
+    const result = await client.callTool({
+      name: 'add_interview_stage', arguments: { id, stages: [{ name: ' Onsite ', scheduledAt: '2027-01-12T10:00+01:00' }] },
+    })
+
+    expect(result.isError).toBeFalsy()
+    expect(result.content).toEqual([{ type: 'text', text: 'Added 1 stage to Dev - Acme (id 7): Onsite (2027-01-12T09:00:00Z).' }])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1]![0]).toBe('http://localhost:8080/api/integrations/jobs/7/stages')
+    expect(JSON.parse(fetchMock.mock.calls[1]![1]!.body as string)).toEqual({
+      stages: [{ name: 'Onsite', scheduledAt: '2027-01-12T09:00:00.000Z' }],
+    })
+  })
+
+  it('registers get_jobs as read-only with optional filters and paging only, and rejects any other argument', async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    const client = await connect(fetchMock)
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'get_jobs')!
+    expect(tool.annotations?.readOnlyHint).toBe(true)
+    const schema = tool.inputSchema as { properties: Record<string, unknown>; required?: string[]; additionalProperties?: unknown }
+    expect(Object.keys(schema.properties)).toEqual(['company', 'country', 'city', 'status', 'page', 'pageSize'])
+    expect(schema.required ?? []).toEqual([])
+    expect(schema.additionalProperties).toBe(false)
+    expect(JSON.stringify(schema.properties.status)).toContain('LOW_MATCH')
+    expect(tool.description).toMatch(/pass an empty string to find tickets where that field is empty/)
+    expect(tool.description).toMatch(/Each ticket has exactly: id \(pass it to update_job\), company, title, country, city, workModel and status/)
+
+    for (const args of [{ includeDescription: true }, { userId: 7 }, { status: 'APPLIED' }, { pageSize: 101 }]) {
+      const result = await client.callTool({ name: 'get_jobs', arguments: args })
+      expect(result.isError).toBe(true)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('registers update_job with id and exactly country, city, workModel and status, rejecting anything else before any request', async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    const client = await connect(fetchMock)
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'update_job')!
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true })
+    const schema = tool.inputSchema as {
+      properties: Record<string, Record<string, unknown>>
+      required?: string[]
+      additionalProperties?: unknown
+    }
+    expect(Object.keys(schema.properties)).toEqual(['id', 'country', 'city', 'workModel', 'status'])
+    expect(schema.required).toEqual(['id'])
+    expect(schema.additionalProperties).toBe(false)
+    // country, city and workModel can be cleared with null; status cannot.
+    expect(JSON.stringify(schema.properties.country)).toContain('null')
+    expect(JSON.stringify(schema.properties.workModel)).toContain('null')
+    expect(JSON.stringify(schema.properties.workModel)).toContain('Onsite')
+    expect(JSON.stringify(schema.properties.status)).not.toContain('null')
+    expect(tool.description).toMatch(/only the fields you pass change/)
+    expect(tool.description).toMatch(/never creates a ticket/)
+
+    const rejected = [
+      { country: 'X' }, { id: 0, country: 'X' }, { id: 'abc', country: 'X' }, { id: 1.5, country: 'X' },
+      { id: 1, title: 'X' }, { id: 1, companyName: 'X' }, { id: 1, description: 'X' }, { id: 1, url: 'https://x' },
+      { id: 1, salaryMin: 1 }, { id: 1, source: 'X' }, { id: 1, location: 'Berlin' }, { id: 1, notes: 'X' },
+      { id: 1, country: 'Spain', title: 'X' }, { id: 1, workModel: 'On-site' }, { id: 1, status: 'APPLIED' }, { id: 1, status: null },
+    ]
+    for (const args of rejected) {
+      const result = await client.callTool({ name: 'update_job', arguments: args })
+      expect(result.isError, JSON.stringify(args)).toBe(true)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('lists jobs and updates one through the tools, sending only the given fields and returning the lightweight confirmation', async () => {
+    const ticket = { id: 7, company: 'Acme', title: 'Dev', country: 'Germany', city: 'Berlin', workModel: null, status: 'NEW' }
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => new Response(JSON.stringify(
+      init?.method === 'PATCH'
+        ? { id: 7, country: 'Germany', city: null, status: 'OFFER' }
+        : { jobs: [ticket], page: 1, pageSize: 50, totalJobs: 1, totalPages: 1 },
+    ), { status: 200 }))
+    const client = await connect(fetchMock)
+
+    const listed = await client.callTool({ name: 'get_jobs', arguments: { country: '' } })
+    expect(listed.isError).toBeFalsy()
+    expect(JSON.parse((listed.content as { text: string }[])[0]!.text).jobs).toEqual([ticket])
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://localhost:8080/api/integrations/jobs?country=')
+
+    const updated = await client.callTool({ name: 'update_job', arguments: { id: 7, country: 'Germany', city: null, status: 'OFFER' } })
+    expect(updated.isError).toBeFalsy()
+    expect((updated.content as { text: string }[])[0]!.text).toBe(
+      'Updated job 7: country, city, status.\n' + JSON.stringify({ id: 7, country: 'Germany', city: null, status: 'OFFER' }, null, 2),
+    )
+    expect(fetchMock.mock.calls[1]![0]).toBe('http://localhost:8080/api/integrations/jobs/7')
+    expect(JSON.parse(fetchMock.mock.calls[1]![1]!.body as string)).toEqual({ country: 'Germany', city: null, status: 'OFFER' })
   })
 
   it('reports the server version', async () => {
-    expect((await connect()).getServerVersion()).toEqual({ name: 'job-hunter', version: '1.6.0' })
+    expect((await connect()).getServerVersion()).toEqual({ name: 'job-hunter', version: '1.8.0' })
   })
 
   it('tells the client get_search_prompt only retrieves the saved instructions', async () => {

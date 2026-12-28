@@ -1,6 +1,6 @@
 # Job Hunter — MCP server
 
-A local **stdio** [MCP](https://modelcontextprotocol.io) server that lets Claude Desktop, Codex and other MCP clients add jobs to a Job Hunter Board, see which companies and positions are already in the account, read the user's CV and read the user's saved job-search instructions. It exposes exactly five tools, `add_job` and the read-only `get_companies`, `get_excluded_companies`, `get_cv` and `get_search_prompt`, plus one read-only resource (the original CV PDF), and talks only to your own Job Hunter backend (`job-hunter-server`). Step-by-step setup: [SETUP.md](SETUP.md). To run Job Hunter itself, use the **Quick Start with Docker** in the `job-hunter-server` README; this server then talks to the Dockerized backend at `http://localhost:8080`.
+A local **stdio** [MCP](https://modelcontextprotocol.io) server that lets Claude Desktop, Codex and other MCP clients add jobs to a Job Hunter Board, see which companies and positions are already in the account, read the user's CV, read the user's saved job-search instructions, list the jobs already on the Board and correct their country, city, work model and status, and add interview stages to them. It exposes exactly eight tools, `add_job`, `update_job`, `add_interview_stage` and the read-only `get_companies`, `get_excluded_companies`, `get_cv`, `get_search_prompt` and `get_jobs`, plus one read-only resource (the original CV PDF), and talks only to your own Job Hunter backend (`job-hunter-server`). Step-by-step setup: [SETUP.md](SETUP.md). To run Job Hunter itself, use the **Quick Start with Docker** in the `job-hunter-server` README; this server then talks to the Dockerized backend at `http://localhost:8080`.
 
 ## How it works
 
@@ -11,13 +11,16 @@ Claude Desktop ──stdio──► job-hunter-mcp ──POST /api/integrations/
                                          ──GET  /api/integrations/cv─────────►                   (get_cv: metadata + extracted text)
                                          ──GET  /api/integrations/cv/file────►                   (resource jobhunter://cv/current.pdf)
                                          ──GET  /api/integrations/search-prompt─►                (get_search_prompt)
+                                         ──GET  /api/integrations/jobs───────►                   (get_jobs)
+                                         ──PATCH /api/integrations/jobs/{id}─►                   (update_job)
+                                         ──POST /api/integrations/jobs/{id}/stages─►             (add_interview_stage)
                                            Authorization: Bearer jh_…
 ```
 
 - Claude Desktop starts the server from a `.mcpb` extension; there is no HTTP server inside. stdout carries only the MCP protocol; diagnostics go to stderr.
 - The backend authenticates the request with a personal integration token and runs the same "add job and track" logic as the Board's Add Job button: the job is created (or found as a duplicate among that user's own jobs) and lands in **New** on the Board of the user who owns the token; it is never matched against, or attached to, another user's jobs. The tool has no user/owner field, and the job's Source is set to "External AI" by the backend.
-- The token is generated in Job Hunter (Settings → Claude / MCP), shown once, and stored server-side only as a SHA-256 digest. A user can have several tokens at once, typically one per client (e.g. "Claude Desktop" and "Codex"), each with an optional name; each one can be renamed, regenerated (new secret, same token) or revoked without affecting the others, and none expires. Each MCP server process uses exactly one token (`JOB_HUNTER_TOKEN`). It is accepted on `/api/integrations/**` only and permits exactly five things: adding a job, reading the account's company names with their job titles, reading the account's excluded company names, reading the account's active CV (extracted text and original PDF), and reading the account's saved search prompt — it cannot read the Board, jobs, other settings or keys, and cannot change the search prompt.
-- The server holds no validation, normalization or duplicate rules of its own; the backend decides. Results are returned to Claude as short text: for `add_job` added, already exists (not an error), validation problems, authentication failed, backend unreachable, or unexpected error; `get_companies` returns the companies with their positions as JSON, or the authentication / unreachable / unexpected-error messages. Raw backend responses and the token are never returned or logged.
+- The token is generated in Job Hunter (Settings → Claude / MCP), shown once, and stored server-side only as a SHA-256 digest. A user can have several tokens at once, typically one per client (e.g. "Claude Desktop" and "Codex"), each with an optional name; each one can be renamed, regenerated (new secret, same token) or revoked without affecting the others, and none expires. Each MCP server process uses exactly one token (`JOB_HUNTER_TOKEN`). It is accepted on `/api/integrations/**` only and permits exactly these things: adding a job, listing the account's tickets (id, company, title, country, city, work model and status only) and changing their country, city, work model and status, adding interview stages to them (nothing else: never title, company, description, notes, existing stages, AI matches or deletion), reading the account's company names with their job titles, reading the account's excluded company names, reading the account's active CV (extracted text and original PDF), and reading the account's saved search prompt — it cannot read or change other settings or keys, cannot change the search prompt, and never reaches another account's data.
+- The server holds no validation, normalization or duplicate rules of its own; the backend decides. Results are returned to Claude as short text: for `add_job` added, already exists (not an error), validation problems, authentication failed, backend unreachable, or unexpected error; `get_companies` and `get_jobs` return JSON, `update_job` returns a short confirmation with the ticket id and the changed fields, `add_interview_stage` a short confirmation with the ticket and the added and skipped stages, each with the same authentication / unreachable / unexpected-error messages. Raw backend responses and the token are never returned or logged.
 
 ## The `add_job` tool
 
@@ -109,6 +112,81 @@ The tool only **retrieves** the instructions; it never searches for jobs, adds p
 5. `add_job` for each qualifying position
 
 No prompt saved yet → a tool error telling the model to ask you to write one in Settings → Job Search → Search Prompt (or to ask you directly). Authentication, connection and backend errors are worded like the other tools; a backend that predates this feature is reported as such. Backend endpoint: `GET /api/integrations/search-prompt` (bearer token, owner = token user, no parameters) returns `{"prompt": "…", "updatedAt": "…"}`, or `404` with `code: "SEARCH_PROMPT_NOT_FOUND"` when none is saved. The prompt can only be edited in the Job Hunter UI; there is no write tool.
+
+## The `get_jobs` tool
+
+Read-only. Lists the token owner's tickets across **every status** (`NEW`, `CV_SENT`, `INTERVIEW_PROCESS`, `OFFER`, `REJECTED`, `ARCHIVED`, `LOW_MATCH`), including hidden columns, ordered by id.
+
+| Input | Notes |
+|---|---|
+| `company`, `country`, `city` | Optional strings. Each matches the **whole** value, ignoring case and extra spaces (not a substring). An empty string matches tickets where that field is empty, e.g. `country: ""` finds tickets without a country |
+| `status` | Optional; one of the status codes above |
+| `page` | Optional integer ≥ 1 (default 1) |
+| `pageSize` | Optional integer 1–100 (default 50) |
+
+Filters combine with AND. Any other argument is rejected. The tool returns JSON with exactly these fields:
+
+```json
+{
+  "jobs": [
+    {
+      "id": 42,
+      "company": "Acme",
+      "title": "Senior Backend Engineer",
+      "country": "Germany",
+      "city": "Berlin",
+      "workModel": "Hybrid",
+      "status": "NEW"
+    }
+  ],
+  "page": 1,
+  "pageSize": 50,
+  "totalJobs": 1,
+  "totalPages": 1
+}
+```
+
+`id` is the job id that `update_job` and `add_interview_stage` take; `company`, `country`, `city` and `workModel` are `null` when empty. Nothing else about a ticket is returned (no description, URL, salary, notes, stages, scores or dates); the backend API itself only returns these fields.
+
+## The `update_job` tool
+
+Changes **only** the country, city, work model and/or status of **one existing ticket** by its `id` (from `get_jobs`).
+
+| Input | Notes |
+|---|---|
+| `id` | Required integer: the ticket id from `get_jobs` |
+| `country`, `city` | Optional string; `null` or `""` clears it |
+| `workModel` | Optional; one of `Remote`, `Hybrid`, `Onsite`, or `null` to clear it |
+| `status` | Optional; one of `NEW`, `CV_SENT`, `INTERVIEW_PROCESS`, `OFFER`, `REJECTED`, `ARCHIVED`, `LOW_MATCH`; cannot be cleared |
+
+- Any other argument (title, company, description, URL, salary, source, notes, `location`, …) is rejected by the tool before any request, and by the backend as well.
+- Partial update: only the fields passed change. Every other value of the ticket stays exactly as it is (not re-trimmed or recalculated); a status-only update does not touch the job at all.
+- If any value is invalid, the whole update is rejected and nothing changes.
+- A status change works exactly like moving the ticket on the Board: it is recorded in the status history, the first move to `CV_SENT` sets the applied date, and the ticket goes to the top of its new column (the same status again changes nothing).
+- It **never creates a ticket**: an unknown id, or one that belongs to another account, is reported as "No job with id … exists" (the backend's `404 JOB_NOT_FOUND`).
+- Output: `Updated job <id>: <changed fields>.` followed by a JSON confirmation with only the id and the changed fields as stored (a cleared field is `null`), e.g. `{"id": 42, "country": "Germany", "status": "CV_SENT"}`. Validation problems, not found, authentication, unreachable backend and unexpected errors are tool errors; a backend that predates these endpoints is reported as not supported yet.
+
+## The `add_interview_stage` tool
+
+Adds one or more interview stages to **one existing ticket** by its `id`. The client finds the ticket with `get_jobs` (filtered by company and, when given, status) and picks the one whose title matches; if none or several could be meant, it is told to ask instead of guessing.
+
+| Input | Notes |
+|---|---|
+| `id` | Required integer: the ticket id from `get_jobs` |
+| `stages` | Required list of 1 to 20 stages, each with the fields of the app's Add Stage form: |
+| `stages[].name` | Required, at most 255 characters |
+| `stages[].scheduledAt`, `scheduledEndAt` | Optional ISO 8601 date and time **with a UTC offset** (e.g. `2027-01-12T10:00:00+01:00`), so the time is never ambiguous; an end needs a start and must be after it |
+| `stages[].interviewerNames`, `notes`, `outcome` | Optional text (at most 500, 50,000 and 255 characters) |
+
+- **Add-only**: existing stages are never changed or deleted, and the ticket's status and every other value stay as they are. Any other argument is rejected.
+- **No duplicates**: a stage is skipped (and reported) when the ticket already has one with the same name, ignoring case and spaces, and either the same start minute or no start on at least one side. So repeating a call is safe, and giving a date to an existing unscheduled stage is done in Job Hunter, not here. The same name at another time is a separate round; for another round without a time, use a distinct name such as `Technical Interview 2`.
+- If any stage is invalid, none is added. An unknown id, or one that belongs to another account, is reported as "No job with id … exists".
+- Output, for example:
+
+```
+Added 1 stage to Backend Engineer - Acme (id 42): Technical Interview (2027-01-12T09:00:00Z).
+Skipped, already on the ticket and left unchanged: Recruiter Call (existing: not scheduled).
+```
 
 ## Configuration
 

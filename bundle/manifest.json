@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "job-hunter",
   "display_name": "Job Hunter",
-  "version": "1.6.0",
-  "description": "Let Claude add jobs to your local Job Hunter Board, see which companies and positions you already have, which companies to skip during job searches, read your CV to evaluate job fit, and read your saved job-search instructions.",
-  "long_description": "Adds five tools. add_job adds a job position to the Board of the Job Hunter account that owns the integration token, optionally with an already-calculated job-fit evaluation that Job Hunter shows as an External AI match. get_companies is read-only and lists the companies already in that account with the titles of their job positions, so Claude can avoid duplicate jobs. get_excluded_companies is read-only and lists the companies you excluded from job discovery in Job Hunter (Settings > Job Search), so Claude skips them during job searches; it never blocks adding a job. get_cv is read-only and returns the CV you uploaded in Job Hunter (always the latest version) as its file name and complete extracted text, which Claude uses to evaluate job fit; the original PDF is also offered, unmodified, as the MCP resource jobhunter://cv/current.pdf. get_search_prompt is read-only and returns the job-search instructions you saved in Job Hunter (Settings > Job Search > Search Prompt), exactly as written and always the latest version; it only retrieves them, and Claude follows them with the other tools when you ask it to run your saved search. Talks only to your own Job Hunter backend.",
+  "version": "1.8.0",
+  "description": "Let Claude add jobs to your local Job Hunter Board, see which companies and positions you already have, which companies to skip during job searches, read your CV to evaluate job fit, read your saved job-search instructions, list the jobs already on your Board and correct their country, city, work model and status, and add interview stages to them.",
+  "long_description": "Adds eight tools. add_job adds a job position to the Board of the Job Hunter account that owns the integration token, optionally with an already-calculated job-fit evaluation that Job Hunter shows as an External AI match. get_companies is read-only and lists the companies already in that account with the titles of their job positions, so Claude can avoid duplicate jobs. get_excluded_companies is read-only and lists the companies you excluded from job discovery in Job Hunter (Settings > Job Search), so Claude skips them during job searches; it never blocks adding a job. get_cv is read-only and returns the CV you uploaded in Job Hunter (always the latest version) as its file name and complete extracted text, which Claude uses to evaluate job fit; the original PDF is also offered, unmodified, as the MCP resource jobhunter://cv/current.pdf. get_search_prompt is read-only and returns the job-search instructions you saved in Job Hunter (Settings > Job Search > Search Prompt), exactly as written and always the latest version; it only retrieves them, and Claude follows them with the other tools when you ask it to run your saved search. get_jobs is read-only and lists the tickets already on that account's Board, across every status, each with only its id, company, title, country, city, work model and status, optionally filtered by company, country, city or status and paged. update_job changes only the country, city, work model (Remote, Hybrid or Onsite) and/or status of one of those tickets by its id: only the fields it is given change, country, city and work model can be cleared, an invalid value changes nothing, any other field is rejected, and it never creates a ticket. add_interview_stage adds one or more interview stages (name, start, end, interviewers, notes, outcome) to one of those tickets by its id; stages already on the ticket are skipped, and existing stages, the ticket status and everything else stay unchanged. Talks only to your own Job Hunter backend.",
   "author": { "name": "Erez Alkalay" },
   "server": {
     "type": "node",
@@ -38,6 +38,18 @@
     {
       "name": "get_search_prompt",
       "description": "Read-only: retrieve your saved Job Hunter search instructions (Settings > Job Search > Search Prompt) exactly as written, for use in job discovery. It only retrieves them; it never searches or adds jobs by itself."
+    },
+    {
+      "name": "get_jobs",
+      "description": "Read-only: list the tickets on your Job Hunter Board (any status) as id, company, title, country, city, work model and status, optionally filtered by company, country, city or status, in pages."
+    },
+    {
+      "name": "update_job",
+      "description": "Change only the country, city, work model and/or status of one existing ticket by its id (partial update; country, city and work model can be cleared; any other field is rejected). Never creates a ticket."
+    },
+    {
+      "name": "add_interview_stage",
+      "description": "Add one or more interview stages (name, start, end, interviewers, notes, outcome) to one existing ticket by its id. Add-only: duplicates are skipped, and existing stages and the ticket itself are never changed."
     }
   ],
   "user_config": {

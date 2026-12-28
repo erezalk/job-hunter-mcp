@@ -51,7 +51,7 @@ function readString(value: unknown): string | null {
 
 // Never returns raw backend bodies: only the field-level validation messages
 // the backend deliberately produces for the user.
-function validationProblems(body: unknown): string[] {
+export function validationProblems(body: unknown): string[] {
   const fieldErrors = (body as { fieldErrors?: unknown } | null)?.fieldErrors
   const problems = Array.isArray(fieldErrors)
     ? fieldErrors.flatMap((entry) => {

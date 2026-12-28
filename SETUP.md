@@ -23,7 +23,7 @@ Contributors who run the backend/frontend from source instead should use "Manual
 2. Go to **Settings → Claude / MCP**, optionally enter a name such as `Claude Desktop`, and click **Generate token**.
 3. Click **Copy**. The token starts with `jh_` and is shown **only once**; if you lose it, use **Regenerate** on that token to get a new secret.
 
-Jobs added with this token go to the Board of the account that generated it, `get_companies` lists that account's companies with their positions, `get_cv` reads that account's CV, and `get_search_prompt` reads that account's saved search instructions. The token does not expire; it works until you revoke or regenerate it.
+Jobs added with this token go to the Board of the account that generated it, `get_companies` lists that account's companies with their positions, `get_cv` reads that account's CV, `get_search_prompt` reads that account's saved search instructions, and `get_jobs` / `update_job` list that account's tickets and change their country, city, work model and status, and `add_interview_stage` adds interview stages to them (never another account's, and nothing else of a ticket). The token does not expire; it works until you revoke or regenerate it.
 
 You can have several tokens at the same time. Give each client its own (for example one named `Claude Desktop` and one named `Codex`): renaming, regenerating or revoking one token never affects the others.
 
@@ -84,9 +84,15 @@ To keep your search instructions in one place, write them in Job Hunter under **
 
 Claude calls `get_search_prompt` (read-only, no arguments), receives your text exactly as saved, and follows it with `get_cv`, `get_companies`, `get_excluded_companies` and `add_job`. Edits are picked up on the next call; there is nothing to rebuild or restart. The tool itself never searches or adds anything — Claude only acts on the instructions when you ask it to.
 
+To record interviews on a ticket you already have:
+
+> Add a recruiter call on 5 January at 10:00 and a technical interview on 12 January from 14:00 to 15:30 (Berlin time) to my Acme Backend Engineer ticket.
+
+Claude finds the ticket with `get_jobs` and adds the stages with `add_interview_stage`. Stages already on the ticket are skipped, existing stages are never changed, and the ticket stays in its column; edit or delete a stage in the ticket itself.
+
 ## What must be running
 
-| Component | Needed for `add_job`, `get_companies`, `get_excluded_companies`, `get_cv` and `get_search_prompt` |
+| Component | Needed for `add_job`, `get_companies`, `get_excluded_companies`, `get_cv`, `get_search_prompt`, `get_jobs`, `update_job` and `add_interview_stage` |
 |---|---|
 | Docker stack (`docker compose up`) | Yes: the `backend` and `postgres` containers |
 | `web` container (http://localhost:3000) | Only to manage the token, edit Excluded Companies or the Search Prompt, upload/replace the CV or look at the Board |

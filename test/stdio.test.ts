@@ -10,7 +10,7 @@ describe('bundled stdio server', () => {
     execFileSync('node', ['scripts/build.mjs'], { stdio: 'inherit' })
   }, 60_000)
 
-  it('starts, initializes and lists add_job, get_companies, get_excluded_companies, get_cv, get_search_prompt and the CV resource; stdout stays pure protocol', async () => {
+  it('starts, initializes and lists all eight tools and the CV resource; stdout stays pure protocol', async () => {
     const transport = new StdioClientTransport({
       command: 'node',
       args: ['bundle/server/index.js'],
@@ -19,7 +19,10 @@ describe('bundled stdio server', () => {
     })
     const client = new Client({ name: 'test', version: '0' })
     await client.connect(transport)
-    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['add_job', 'get_companies', 'get_excluded_companies', 'get_cv', 'get_search_prompt'])
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
+      'add_job', 'get_companies', 'get_excluded_companies', 'get_cv', 'get_search_prompt', 'get_jobs', 'update_job',
+      'add_interview_stage',
+    ])
     expect((await client.listResources()).resources.map((r) => r.uri)).toEqual(['jobhunter://cv/current.pdf'])
 
     const result = await client.callTool({ name: 'add_job', arguments: { title: 'Dev' } })
@@ -42,6 +45,18 @@ describe('bundled stdio server', () => {
     const prompt = await client.callTool({ name: 'get_search_prompt', arguments: {} })
     expect(prompt.isError).toBe(true)
     expect(JSON.stringify(prompt.content)).toContain('Could not connect to the local Job Hunter backend')
+
+    const jobs = await client.callTool({ name: 'get_jobs', arguments: {} })
+    expect(jobs.isError).toBe(true)
+    expect(JSON.stringify(jobs.content)).toContain('Could not connect to the local Job Hunter backend')
+
+    const update = await client.callTool({ name: 'update_job', arguments: { id: 1, city: 'Berlin' } })
+    expect(update.isError).toBe(true)
+    expect(JSON.stringify(update.content)).toContain('Could not connect to the local Job Hunter backend')
+
+    const stage = await client.callTool({ name: 'add_interview_stage', arguments: { id: 1, stages: [{ name: 'Onsite' }] } })
+    expect(stage.isError).toBe(true)
+    expect(JSON.stringify(stage.content)).toContain('Could not connect to the local Job Hunter backend')
     await client.close()
   }, 30_000)
 
