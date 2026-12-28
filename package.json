@@ -1,7 +1,7 @@
 {
   "name": "job-hunter-mcp",
-  "version": "1.6.0",
-  "description": "Local stdio MCP server that lets Claude Desktop add jobs (optionally with an already-calculated fit evaluation) to the Job Hunter Board (add_job) and list the companies and their positions already in the account (get_companies) and the companies excluded from job discovery (get_excluded_companies), read the user's CV as extracted text plus the original PDF resource (get_cv), and read the user's saved job-search instructions (get_search_prompt).",
+  "version": "1.8.0",
+  "description": "Local stdio MCP server that lets Claude Desktop add jobs (optionally with an already-calculated fit evaluation) to the Job Hunter Board (add_job) and list the companies and their positions already in the account (get_companies) and the companies excluded from job discovery (get_excluded_companies), read the user's CV as extracted text plus the original PDF resource (get_cv), and read the user's saved job-search instructions (get_search_prompt), and list the jobs already on the Board and change their country, city, work model and status (get_jobs, update_job), and add interview stages to them (add_interview_stage).",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },

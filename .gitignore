@@ -6,6 +6,9 @@ coverage/
 .env.*
 !.env.example
 
+# Personal documents: never commit
+Erez_Alkalay_Senior_Backend_Engineer_CV.pdf
+
 # Build output: bundled server and packed extension
 bundle/server/
 *.mcpb
